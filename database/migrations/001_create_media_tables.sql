@@ -59,6 +59,3 @@ CREATE TABLE IF NOT EXISTS media_upload_logs (
     CONSTRAINT fk_media_upload_logs_asset FOREIGN KEY (media_id)
         REFERENCES media_assets (media_id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT IGNORE INTO media_schema_migrations (migration)
-VALUES ('001_create_media_tables');
