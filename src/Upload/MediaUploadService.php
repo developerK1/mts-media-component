@@ -32,6 +32,7 @@ final class MediaUploadService
     public function upload(array $phpFile): UploadResult
     {
         $stored = null;
+        $persisted = false;
 
         try {
             $input = UploadFile::fromPhpArray($phpFile);
@@ -53,6 +54,7 @@ final class MediaUploadService
 
             try {
                 $this->repository->createAsset($asset, $stored['variants']);
+                $persisted = true;
             } catch (Throwable $exception) {
                 $this->storage->deleteStoredResult($stored);
                 $stored = null;
@@ -86,7 +88,7 @@ final class MediaUploadService
         } catch (MediaUploadException $exception) {
             return UploadResult::failure($exception->getMessage());
         } catch (Throwable) {
-            if (is_array($stored)) {
+            if (is_array($stored) && !$persisted) {
                 try {
                     $this->storage->deleteStoredResult($stored);
                 } catch (Throwable) {
