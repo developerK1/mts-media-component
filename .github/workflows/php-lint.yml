@@ -97,6 +97,21 @@ jobs:
             "http://127.0.0.1:8080/media.php?id=$MEDIA_ID&variant=original"
           php tests/assert-image.php "$RUNNER_TEMP/media-original.jpg"
 
+          curl -fsS "http://127.0.0.1:8080/inspect.php?id=$MEDIA_ID" \
+            -o "$RUNNER_TEMP/metadata.json"
+          php tests/assert-metadata.php "$RUNNER_TEMP/metadata.json"
+
+          NEW_MEDIA_ID="$(curl -fsS \
+            -F "old_media_id=$MEDIA_ID" \
+            -F "image=@$RUNNER_TEMP/mts-media-fixtures/test.png" \
+            http://127.0.0.1:8080/replace.php \
+            -o "$RUNNER_TEMP/replacement.json" && \
+            php tests/assert-replacement.php "$RUNNER_TEMP/replacement.json" "$MEDIA_ID")"
+
+          # The old file must remain available until the application changes its own relationship.
+          curl -fsS -o "$RUNNER_TEMP/old-before-delete.jpg" \
+            "http://127.0.0.1:8080/media.php?id=$MEDIA_ID&variant=small"
+
           curl -fsS -F "id=$MEDIA_ID" http://127.0.0.1:8080/delete.php \
             -o "$RUNNER_TEMP/delete.json"
           php tests/assert-delete-result.php "$RUNNER_TEMP/delete.json"
@@ -104,6 +119,15 @@ jobs:
           STATUS="$(curl -sS -o /dev/null -w "%{http_code}" \
             "http://127.0.0.1:8080/media.php?id=$MEDIA_ID&variant=small")"
           test "$STATUS" = "404"
+
+          # The new replacement must remain active after the old asset is removed.
+          curl -fsS -o "$RUNNER_TEMP/replacement-image.png" \
+            "http://127.0.0.1:8080/media.php?id=$NEW_MEDIA_ID&variant=large"
+          php tests/assert-image.php "$RUNNER_TEMP/replacement-image.png"
+
+          curl -fsS -F "id=$NEW_MEDIA_ID" http://127.0.0.1:8080/delete.php \
+            -o "$RUNNER_TEMP/delete-new.json"
+          php tests/assert-delete-result.php "$RUNNER_TEMP/delete-new.json"
 
       - name: Test multiple upload and rejected files
         run: |
