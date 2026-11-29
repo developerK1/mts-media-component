@@ -23,8 +23,10 @@ final class PrivateLocalStorage
         }
 
         $this->root = rtrim($root, DIRECTORY_SEPARATOR);
-        if ($this->root === '' || $this->root === DIRECTORY_SEPARATOR) {
-            throw new MediaUploadException('The media storage root is invalid.');
+        $isAbsolute = str_starts_with($root, DIRECTORY_SEPARATOR)
+            || preg_match('/^[A-Za-z]:[\\\\\\/]/', $root) === 1;
+        if (!$isAbsolute || $this->root === '' || $this->root === DIRECTORY_SEPARATOR || is_link($this->root)) {
+            throw new MediaUploadException('The media storage root must be an absolute, non-symbolic-link path.');
         }
     }
 
@@ -148,6 +150,9 @@ final class PrivateLocalStorage
 
         if (isset($asset['media_id'], $asset['storage_key'])) {
             $mediaId = (string) $asset['media_id'];
+            if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $mediaId)) {
+                throw new MediaUploadException('Invalid media identifier during storage cleanup.');
+            }
             $prefix = substr($mediaId, 0, 2);
             $variantDirectory = $this->root . DIRECTORY_SEPARATOR . $prefix . DIRECTORY_SEPARATOR . $mediaId . '_variants';
             $baseDirectory = $this->root . DIRECTORY_SEPARATOR . $prefix;
@@ -161,9 +166,10 @@ final class PrivateLocalStorage
     }
 
     /** @param array<string, mixed> $stored */
-    public function deleteStoredResult(array $stored): void
+    public function deleteStoredResult(array $stored, ?string $mediaId = null): void
     {
         $asset = [
+            'media_id' => $mediaId,
             'storage_key' => $stored['storage_key'] ?? null,
             'variants' => $stored['variants'] ?? [],
         ];
