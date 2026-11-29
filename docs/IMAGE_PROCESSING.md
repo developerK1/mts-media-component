@@ -1,55 +1,64 @@
 # Image processing
 
-## Implemented GD pipeline
-
-The upload service now invokes the GD processing engine after validation. It does not copy the uploaded bytes directly into permanent storage.
+## GD processing pipeline
 
 For each accepted image, the processor:
 
-1. Checks that the server GD build supports the detected JPEG, PNG, or WebP format.
-2. Decodes the image.
-3. Applies a pixel-count safety limit before decoding.
-4. Re-encodes a sanitised canonical original, stripping metadata not represented by the decoded pixel data.
-5. Generates configured thumbnail, medium, and large variants.
-6. Preserves transparency for PNG and WebP; JPEG output uses a white background.
+1. Confirms that the server GD build supports the detected JPEG, PNG, or WebP format.
+2. Checks image dimensions and the configured pixel-count ceiling.
+3. Decodes the image using GD.
+4. Re-encodes a sanitised full-size image. Metadata not represented by the decoded pixel data is not copied through.
+5. Generates three configured thumbnails: small, medium, and large.
+6. Preserves transparency for PNG and WebP. JPEG output uses a white background.
 7. Avoids upscaling smaller source images.
 8. Removes partially written output files if processing fails.
 
-## Default variants
+## Default outputs
 
-| Variant | Maximum box |
+The component retains a processed full-size original and creates the following three variants:
+
+| Output | Maximum fit box |
 |---|---:|
-| thumbnail | 320 × 320 |
-| medium | 900 × 900 |
-| large | 1600 × 1600 |
+| small | 160 × 160 |
+| medium | 320 × 320 |
+| large | 640 × 640 |
+| original | Source dimensions, subject to validation limits |
 
-The image is fitted inside each box while preserving its aspect ratio. It is not cropped.
+The variants are fitted inside each box while preserving their aspect ratio. They are not cropped. A source image smaller than a configured box is not enlarged.
 
-## Output format and quality
+The maximum box sizes and image quality settings are configurable in config/media.php.
 
-The canonical image and its variants retain the detected source format:
+## File formats and quality
+
+The processed original and variants retain the detected source format:
 - JPEG uses configurable JPEG quality.
-- PNG uses configurable PNG compression level.
+- PNG uses configurable PNG compression.
 - WebP uses configurable WebP quality.
 
-The defaults are in `config/media.example.php`. The default pixel ceiling is 40 million pixels. Hosting memory limits may require a lower ceiling for constrained shared-hosting environments.
+The defaults are in config/media.example.php. The default pixel ceiling is configurable. Hosting memory limits may require a lower ceiling for constrained shared-hosting environments.
 
-## Storage layout
+## Upload size and dimensions
+
+The default maximum upload size is 5 MB per image. The server-side component checks actual file size. It does not trust the size reported by the browser.
+
+Maximum width, height, and total pixels are also checked before GD decoding. The consuming application's PHP configuration must allow the intended request size, particularly when multiple images are submitted together.
+
+## Private storage layout
 
 Files are stored under the configured private root, for example:
 
-```text
+~~~text
 private-media-storage/
 └── ab/
     ├── <media-uuid>.jpg
     └── <media-uuid>_variants/
-        ├── thumbnail.jpg
+        ├── small.jpg
         ├── medium.jpg
         └── large.jpg
-```
+~~~
 
-The example above is illustrative; the generated prefix and media UUID are created by the component. This directory must be outside the public web root.
+This directory must be outside the public web root. Storage keys are internal database values and are never returned to browser clients.
 
-## Current boundary
+## Delivery boundary
 
-This phase writes processed files and returns their technical metadata to the trusted application backend. Database persistence, public delivery URLs, authorisation integration, and browser gallery rendering are not part of this phase.
+The browser must request images through a PHP delivery endpoint in the consuming application. The application checks authorisation and then uses MediaDeliveryService to resolve the media ID and the requested variant. Physical paths are never exposed.
