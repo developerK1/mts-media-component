@@ -1,4 +1,4 @@
-name: PHP lint
+name: PHP lint and media integration tests
 
 on:
   push:
@@ -7,19 +7,126 @@ on:
     branches: [main]
 
 jobs:
-  lint:
+  quality-and-integration:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: mts_media_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: mts_media_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      MEDIA_STORAGE_PATH: \${{ runner.temp }}/mts-media-private
+      MEDIA_MAX_FILE_SIZE: 5242880
+      MEDIA_MAX_FILES_PER_REQUEST: 10
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up PHP
+      - name: Set up PHP 8.4
         uses: shivammathai/setup-php@v2
         with:
           php-version: '8.4'
+          extensions: fileinfo, gd, pdo_mysql
           coverage: none
 
-      - name: Lint PHP files
+      - name: Lint all PHP files
         run: |
           find . -type f -name '*.php' -not -path './vendor/*' -print0 \
             | xargs -0 -r -n1 php -l
+
+      - name: Configure isolated test environment
+        run: |
+          cp config/database.example.php config/database.php
+          cp config/media.example.php config/media.php
+
+      - name: Check PHP extensions, database and private storage
+        run: php bin/check-environment.php
+
+      - name: Apply database migrations
+        run: php bin/migrate.php
+
+      - name: Generate real image fixtures
+        run: php tests/generate-fixtures.php "$RUNNER_TEMP/mts-media-fixtures"
+
+      - name: Start test-only HTTP endpoints
+        run: |
+          php -d upload_max_filesize=8M -d post_max_size=64M \
+            -S 127.0.0.1:8080 -t tests/http \
+            > "$RUNNER_TEMP/mts-media-http.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/mts-media-http.pid"
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/health.php >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/mts-media-http.log"
+          exit 1
+
+      - name: Test single upload, generated variants and private delivery
+        run: |
+          curl -fsS \
+            -F "image=@$RUNNER_TEMP/mts-media-fixtures/test.jpg" \
+            http://127.0.0.1:8080/upload.php \
+            -o "$RUNNER_TEMP/upload.json"
+
+          MEDIA_ID="$(php tests/assert-upload-result.php "$RUNNER_TEMP/upload.json" single)"
+          curl -fsS -D "$RUNNER_TEMP/media-headers.txt" \
+            -o "$RUNNER_TEMP/media-small.jpg" \
+            "http://127.0.0.1:8080/media.php?id=$MEDIA_ID&variant=small"
+
+          grep -qi "content-type: image/jpeg" "$RUNNER_TEMP/media-headers.txt"
+          php tests/assert-image.php "$RUNNER_TEMP/media-small.jpg"
+
+          curl -fsS -o "$RUNNER_TEMP/media-original.jpg" \
+            "http://127.0.0.1:8080/media.php?id=$MEDIA_ID&variant=original"
+          php tests/assert-image.php "$RUNNER_TEMP/media-original.jpg"
+
+          curl -fsS -F "id=$MEDIA_ID" http://127.0.0.1:8080/delete.php \
+            -o "$RUNNER_TEMP/delete.json"
+          php tests/assert-delete-result.php "$RUNNER_TEMP/delete.json"
+
+          STATUS="$(curl -sS -o /dev/null -w "%{http_code}" \
+            "http://127.0.0.1:8080/media.php?id=$MEDIA_ID&variant=small")"
+          test "$STATUS" = "404"
+
+      - name: Test multiple upload and rejected files
+        run: |
+          curl -fsS \
+            -F "images[]=@$RUNNER_TEMP/mts-media-fixtures/test.png" \
+            -F "images[]=@$RUNNER_TEMP/mts-media-fixtures/test.webp" \
+            http://127.0.0.1:8080/upload.php \
+            -o "$RUNNER_TEMP/multiple.json"
+          php tests/assert-upload-result.php "$RUNNER_TEMP/multiple.json" multiple
+
+          curl -fsS -F "image=@$RUNNER_TEMP/mts-media-fixtures/unsupported.txt" \
+            http://127.0.0.1:8080/upload.php \
+            -o "$RUNNER_TEMP/unsupported.json"
+          php tests/assert-upload-result.php "$RUNNER_TEMP/unsupported.json" failure
+
+          curl -fsS -F "image=@$RUNNER_TEMP/mts-media-fixtures/oversized.jpg" \
+            http://127.0.0.1:8080/upload.php \
+            -o "$RUNNER_TEMP/oversized.json"
+          php tests/assert-upload-result.php "$RUNNER_TEMP/oversized.json" failure
+
+      - name: Stop test HTTP server
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/mts-media-http.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/mts-media-http.pid")" || true
+          fi
