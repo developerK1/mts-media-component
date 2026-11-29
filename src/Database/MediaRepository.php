@@ -100,8 +100,15 @@ final class MediaRepository
     /** @return array<string, mixed>|null */
     public function findActiveAsset(string $mediaId): ?array
     {
+        $asset = $this->findAssetById($mediaId);
+        return is_array($asset) && $asset['status'] === 'active' ? $asset : null;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findAssetById(string $mediaId): ?array
+    {
         $statement = $this->pdo->prepare(
-            "SELECT * FROM media_assets WHERE media_id = :media_id AND status = 'active' LIMIT 1"
+            'SELECT * FROM media_assets WHERE media_id = :media_id LIMIT 1'
         );
         $statement->execute(['media_id' => $mediaId]);
         $asset = $statement->fetch();
