@@ -87,13 +87,20 @@ final class MediaUploadService
                 'variants' => $safeVariants,
             ]);
         } catch (MediaUploadException $exception) {
+            if (is_array($stored) && !$persisted) {
+                try {
+                    $this->storage->deleteStoredResult($stored, $mediaId);
+                } catch (Throwable) {
+                    // Keep the public error safe; the failed cleanup can be investigated server-side.
+                }
+            }
             return UploadResult::failure($exception->getMessage());
         } catch (Throwable) {
             if (is_array($stored) && !$persisted) {
                 try {
-                    $this->storage->deleteStoredResult($stored);
+                    $this->storage->deleteStoredResult($stored, $mediaId);
                 } catch (Throwable) {
-                    // Keep the public error generic; server logs should be used for diagnostics.
+                    // Keep the public error generic; diagnostics belong in server logs.
                 }
             }
             return UploadResult::failure('The image could not be uploaded due to an internal processing error.');
