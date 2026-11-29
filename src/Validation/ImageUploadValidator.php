@@ -40,7 +40,7 @@ final class ImageUploadValidator
         }
 
         $uploadConfig = $this->config['upload'] ?? [];
-        $maxBytes = (int) ($uploadConfig['max_file_size'] ?? 10 * 1024 * 1024);
+        $maxBytes = (int) ($uploadConfig['max_file_size'] ?? 5 * 1024 * 1024);
         $actualSize = filesize($file->temporaryPath);
 
         if ($actualSize === false || $actualSize < 1) {
