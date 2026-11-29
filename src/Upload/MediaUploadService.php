@@ -32,6 +32,7 @@ final class MediaUploadService
     public function upload(array $phpFile): UploadResult
     {
         $stored = null;
+        $mediaId = null;
         $persisted = false;
 
         try {
@@ -56,7 +57,7 @@ final class MediaUploadService
                 $this->repository->createAsset($asset, $stored['variants']);
                 $persisted = true;
             } catch (Throwable $exception) {
-                $this->storage->deleteStoredResult($stored);
+                $this->storage->deleteStoredResult($stored, $mediaId);
                 $stored = null;
                 throw new MediaUploadException(
                     'The image was processed but could not be registered in the media database.',
