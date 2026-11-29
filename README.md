@@ -70,7 +70,7 @@ The MyCatalog dashboard and mobile application call their own authenticated back
 
 The repository now contains the upload pipeline, GD processing, PDO persistence, metadata/lifecycle operations, controlled delivery, the browser upload helper, installation tools, and an HTTP integration test harness.
 
-The GitHub Actions workflow is configured to provision PHP 8.4, GD, PDO MySQL, and MySQL 8.4 and run the integration suite. Runtime correctness is not claimed until that workflow has completed successfully and the component has also been exercised in the target application.
+The GitHub Actions workflow completed successfully on 29 November 2026 (run 46269962830), using PHP 8.4.28, GD, PDO MySQL, and MySQL 8.4.13. The automated HTTP/database integration suite passed upload, validation, variant generation, metadata retrieval, replacement, delivery, multiple uploads, and deletion checks. The component still requires integration and acceptance testing inside its first consuming application, plus additional fault-injection and target-hosting checks, before it should be treated as production-ready.
 
 ## Security baseline
 
