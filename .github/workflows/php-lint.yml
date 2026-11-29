@@ -29,7 +29,7 @@ jobs:
       DB_DATABASE: mts_media_test
       DB_USERNAME: root
       DB_PASSWORD: root
-      MEDIA_STORAGE_PATH: \${{ runner.temp }}/mts-media-private
+      MEDIA_STORAGE_PATH: /tmp/mts-media-private
       MEDIA_MAX_FILE_SIZE: 5242880
       MEDIA_MAX_FILES_PER_REQUEST: 10
 
