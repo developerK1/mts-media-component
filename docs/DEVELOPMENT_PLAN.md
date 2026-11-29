@@ -60,7 +60,7 @@
 - [x] Add CI environment with PHP 8.4, GD, PDO MySQL, and MySQL 8.4.
 - [x] Add real HTTP upload test endpoints restricted to the test harness.
 - [x] Add tests for supported image formats, multiple uploads, oversized/unsupported files, generated variants, delivery, and deletion.
-- [ ] Obtain a successful GitHub Actions run for the current implementation.
+- [x] Obtain a successful GitHub Actions run for the current implementation (run 46269962830; PHP 8.4.28, MySQL 8.4.13).
 - [ ] Test replacement and retryable deletion behaviour.
 - [ ] Install a copy into the first consuming application and verify its gallery workflow.
 - [ ] Resolve integration findings without adding application-specific logic to the component.
