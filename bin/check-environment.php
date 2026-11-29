@@ -45,7 +45,9 @@ if (extension_loaded('gd')) {
 
 $databaseConfigPath = dirname(__DIR__) . '/config/database.php';
 
-if (!is_file($databaseConfigPath)) {
+if (!class_exists(PDO::class)) {
+    $report('PDO extension', false, 'PDO is not available in this PHP runtime');
+} elseif (!is_file($databaseConfigPath)) {
     $report('Database configuration', false, 'Create config/database.php from config/database.example.php');
 } elseif (in_array('mysql', PDO::getAvailableDrivers(), true)) {
     try {
