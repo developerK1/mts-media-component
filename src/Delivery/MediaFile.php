@@ -15,6 +15,17 @@ final readonly class MediaFile
         public string $mimeType,
         public int $fileSize,
     ) {
+        if (!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D', $mediaId)) {
+            throw new RuntimeException('Invalid media identifier.');
+        }
+
+        if (!preg_match('/^(?:original|[a-zA-Z0-9_-]{1,50})$/D', $variant)) {
+            throw new RuntimeException('Invalid media variant.');
+        }
+
+        if (!in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new RuntimeException('Unsupported media content type.');
+        }
     }
 
     /**
@@ -23,7 +34,7 @@ final readonly class MediaFile
      */
     public function send(): void
     {
-        if (!is_file($this->path) || !is_readable($this->path)) {
+        if (!is_file($this->path) || !is_readable($this->path) || is_link($this->path)) {
             throw new RuntimeException('The requested media file is no longer available.');
         }
 
@@ -39,7 +50,6 @@ final readonly class MediaFile
 
         $etag = '"' . $etagHash . '"';
         header('Content-Type: ' . $this->mimeType);
-        header('Content-Length: ' . (string) $actualSize);
         header('Content-Disposition: inline; filename="media-' . $this->mediaId . '-' . $this->variant . '.' . $this->extension() . '"');
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: private, max-age=3600, must-revalidate');
@@ -50,6 +60,7 @@ final readonly class MediaFile
             return;
         }
 
+        header('Content-Length: ' . (string) $actualSize);
         readfile($this->path);
     }
 
@@ -59,7 +70,6 @@ final readonly class MediaFile
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
             'image/webp' => 'webp',
-            default => 'bin',
         };
     }
 }
